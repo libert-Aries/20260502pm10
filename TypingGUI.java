@@ -8,6 +8,9 @@ import java.io.File;
 import java.util.List;
 
 public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback {
+    private static final String UI_FONT_NAME = "Microsoft YaHei";
+    private static final String MONO_FONT_NAME = "Consolas";
+    
     private TypingPractice practice;
 
     private JTextPane textPane;
@@ -35,8 +38,18 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
 
     private String currentText;
     private List<Integer> currentErrors;
+    
+    private Font uiFontPlain12;
+    private Font uiFontBold12;
+    private Font uiFontBold14;
+    private Font uiFontBold16;
+    private Font uiFontBold24;
+    private Font monoFontPlain13;
+    private Font monoFontPlain18;
 
     public TypingGUI() {
+        initFonts();
+        
         practice = new TypingPractice();
         practice.setCallback(this);
 
@@ -53,28 +66,38 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
 
         practice.generateNewText();
     }
+    
+    private void initFonts() {
+        uiFontPlain12 = new Font(UI_FONT_NAME, Font.PLAIN, 12);
+        uiFontBold12 = new Font(UI_FONT_NAME, Font.BOLD, 12);
+        uiFontBold14 = new Font(UI_FONT_NAME, Font.BOLD, 14);
+        uiFontBold16 = new Font(UI_FONT_NAME, Font.BOLD, 16);
+        uiFontBold24 = new Font(UI_FONT_NAME, Font.BOLD, 24);
+        monoFontPlain13 = new Font(MONO_FONT_NAME, Font.PLAIN, 13);
+        monoFontPlain18 = new Font(MONO_FONT_NAME, Font.PLAIN, 18);
+    }
 
     private void initStyles() {
         StyleContext sc = new StyleContext();
         defaultStyle = sc.addStyle("default", null);
-        StyleConstants.setFontFamily(defaultStyle, "Monospaced");
+        StyleConstants.setFontFamily(defaultStyle, MONO_FONT_NAME);
         StyleConstants.setFontSize(defaultStyle, 18);
         StyleConstants.setForeground(defaultStyle, Color.GRAY);
 
         correctStyle = sc.addStyle("correct", null);
-        StyleConstants.setFontFamily(correctStyle, "Monospaced");
+        StyleConstants.setFontFamily(correctStyle, MONO_FONT_NAME);
         StyleConstants.setFontSize(correctStyle, 18);
         StyleConstants.setForeground(correctStyle, new Color(0, 150, 0));
         StyleConstants.setBackground(correctStyle, new Color(230, 255, 230));
 
         errorStyle = sc.addStyle("error", null);
-        StyleConstants.setFontFamily(errorStyle, "Monospaced");
+        StyleConstants.setFontFamily(errorStyle, MONO_FONT_NAME);
         StyleConstants.setFontSize(errorStyle, 18);
         StyleConstants.setForeground(errorStyle, Color.WHITE);
         StyleConstants.setBackground(errorStyle, new Color(220, 50, 50));
 
         pendingStyle = sc.addStyle("pending", null);
-        StyleConstants.setFontFamily(pendingStyle, "Monospaced");
+        StyleConstants.setFontFamily(pendingStyle, MONO_FONT_NAME);
         StyleConstants.setFontSize(pendingStyle, 18);
         StyleConstants.setForeground(pendingStyle, Color.BLACK);
         StyleConstants.setBackground(pendingStyle, new Color(255, 255, 200));
@@ -83,7 +106,7 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
     private void initComponents() {
         textPane = new JTextPane();
         textPane.setEditable(false);
-        textPane.setFont(new Font("Monospaced", Font.PLAIN, 18));
+        textPane.setFont(monoFontPlain18);
         textPane.setMargin(new Insets(10, 10, 10, 10));
         textPane.setFocusable(false);
 
@@ -93,62 +116,63 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
                 BorderFactory.createLineBorder(Color.GRAY),
                 "练习文本",
                 TitledBorder.LEFT,
-                TitledBorder.TOP
+                TitledBorder.TOP,
+                uiFontBold12
         ));
 
         inputField = new JTextField();
-        inputField.setFont(new Font("Monospaced", Font.PLAIN, 18));
+        inputField.setFont(monoFontPlain18);
         inputField.setEnabled(false);
         inputField.setToolTipText("在此输入文本");
 
         timerLabel = new JLabel("时间: 01:00", JLabel.CENTER);
-        timerLabel.setFont(new Font("Arial", Font.BOLD, 24));
+        timerLabel.setFont(uiFontBold24);
         timerLabel.setForeground(new Color(70, 130, 180));
 
         speedLabel = new JLabel("速度: 0 字/分");
-        speedLabel.setFont(new Font("Arial", Font.BOLD, 16));
+        speedLabel.setFont(uiFontBold16);
 
         wpmLabel = new JLabel("WPM: 0");
-        wpmLabel.setFont(new Font("Arial", Font.BOLD, 16));
+        wpmLabel.setFont(uiFontBold16);
         wpmLabel.setForeground(new Color(138, 43, 226));
 
         accuracyLabel = new JLabel("正确率: 100%");
-        accuracyLabel.setFont(new Font("Arial", Font.BOLD, 16));
+        accuracyLabel.setFont(uiFontBold16);
 
         errorsLabel = new JLabel("错误: 0");
-        errorsLabel.setFont(new Font("Arial", Font.BOLD, 16));
+        errorsLabel.setFont(uiFontBold16);
 
         startButton = new JButton("开始练习");
-        startButton.setFont(new Font("Arial", Font.BOLD, 14));
+        startButton.setFont(uiFontBold14);
         startButton.setBackground(new Color(50, 205, 50));
         startButton.setForeground(Color.WHITE);
 
         pauseButton = new JButton("暂停");
-        pauseButton.setFont(new Font("Arial", Font.BOLD, 14));
+        pauseButton.setFont(uiFontBold14);
         pauseButton.setEnabled(false);
 
         stopButton = new JButton("停止");
-        stopButton.setFont(new Font("Arial", Font.BOLD, 14));
+        stopButton.setFont(uiFontBold14);
         stopButton.setEnabled(false);
 
         newTextButton = new JButton("换一段文本");
-        newTextButton.setFont(new Font("Arial", Font.BOLD, 14));
+        newTextButton.setFont(uiFontBold14);
 
         String[] difficulties = {"简单", "中等", "困难"};
         difficultyCombo = new JComboBox<>(difficulties);
-        difficultyCombo.setFont(new Font("Arial", Font.PLAIN, 14));
+        difficultyCombo.setFont(uiFontPlain12);
 
         String[] durations = {"30秒", "1分钟", "3分钟", "5分钟", "10分钟"};
         durationCombo = new JComboBox<>(durations);
-        durationCombo.setFont(new Font("Arial", Font.PLAIN, 14));
+        durationCombo.setFont(uiFontPlain12);
         durationCombo.setSelectedIndex(1);
 
         String[] textTypes = {"单词", "句子", "代码", "数字符号", "自定义文本"};
         textTypeCombo = new JComboBox<>(textTypes);
-        textTypeCombo.setFont(new Font("Arial", Font.PLAIN, 14));
+        textTypeCombo.setFont(uiFontPlain12);
 
         importTextButton = new JButton("导入自定义文本");
-        importTextButton.setFont(new Font("Arial", Font.PLAIN, 12));
+        importTextButton.setFont(uiFontPlain12);
     }
 
     private void initLayout() {
@@ -162,21 +186,28 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
                 BorderFactory.createLineBorder(Color.LIGHT_GRAY),
                 "设置",
                 TitledBorder.LEFT,
-                TitledBorder.TOP
+                TitledBorder.TOP,
+                uiFontBold12
         ));
 
         JPanel diffPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        diffPanel.add(new JLabel("难度:"));
+        JLabel diffLabel = new JLabel("难度:");
+        diffLabel.setFont(uiFontPlain12);
+        diffPanel.add(diffLabel);
         diffPanel.add(difficultyCombo);
         settingsPanel.add(diffPanel);
 
         JPanel durationPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        durationPanel.add(new JLabel("时长:"));
+        JLabel durLabel = new JLabel("时长:");
+        durLabel.setFont(uiFontPlain12);
+        durationPanel.add(durLabel);
         durationPanel.add(durationCombo);
         settingsPanel.add(durationPanel);
 
         JPanel typePanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
-        typePanel.add(new JLabel("文本类型:"));
+        JLabel typeLabel = new JLabel("文本类型:");
+        typeLabel.setFont(uiFontPlain12);
+        typePanel.add(typeLabel);
         typePanel.add(textTypeCombo);
         settingsPanel.add(typePanel);
 
@@ -197,7 +228,8 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
                 BorderFactory.createLineBorder(Color.GRAY),
                 "输入区域",
                 TitledBorder.LEFT,
-                TitledBorder.TOP
+                TitledBorder.TOP,
+                uiFontBold12
         ));
         inputPanel.add(inputField, BorderLayout.CENTER);
 
@@ -209,7 +241,8 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
                 BorderFactory.createLineBorder(Color.LIGHT_GRAY),
                 "实时统计",
                 TitledBorder.LEFT,
-                TitledBorder.TOP
+                TitledBorder.TOP,
+                uiFontBold12
         ));
 
         JPanel speedPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
@@ -235,7 +268,8 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
                 BorderFactory.createLineBorder(Color.LIGHT_GRAY),
                 "控制",
                 TitledBorder.LEFT,
-                TitledBorder.TOP
+                TitledBorder.TOP,
+                uiFontBold12
         ));
 
         bottomPanel.add(startButton);
@@ -578,7 +612,7 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
         message.append(" - 全局排名使用加权速度，鼓励挑战更高难度！\n");
 
         JTextArea textArea = new JTextArea(message.toString());
-        textArea.setFont(new Font("Monospaced", Font.PLAIN, 13));
+        textArea.setFont(uiFontPlain12);
         textArea.setEditable(false);
         textArea.setMargin(new Insets(10, 10, 10, 10));
 
