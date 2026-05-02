@@ -11,13 +11,18 @@ public class TypingPractice implements TimerThread.TimerCallback {
     private TextUtil.Difficulty difficulty;
     private TextUtil.TextType textType;
     
-    private boolean isStarted;
-    private boolean isPaused;
-    private boolean isFinished;
+    private volatile boolean isStarted;
+    private volatile boolean isPaused;
+    private volatile boolean isFinished;
     
     private int totalCharsTyped;
     private int correctCharsTyped;
     private int errorCount;
+    
+    private long lastInputTime;
+    private int effectiveTimeSeconds;
+    private static final int PAUSE_THRESHOLD_MS = 5000;
+    private static final int CHARS_PER_WORD = 5;
     
     private PracticeCallback callback;
 
@@ -28,8 +33,8 @@ public class TypingPractice implements TimerThread.TimerCallback {
         void onPracticeStart();
         void onPracticePause();
         void onPracticeResume();
-        void onPracticeFinish(Score score, int rank);
-        void onStatsUpdate(int speed, double accuracy, int errors);
+        void onPracticeFinish(Score score, int rank, int wpm);
+        void onStatsUpdate(int speed, int wpm, double accuracy, int errors);
     }
 
     public TypingPractice() {
@@ -42,6 +47,8 @@ public class TypingPractice implements TimerThread.TimerCallback {
         this.isPaused = false;
         this.isFinished = false;
         this.userInput = "";
+        this.effectiveTimeSeconds = 0;
+        this.lastInputTime = 0;
     }
 
     public void setCallback(PracticeCallback callback) {
@@ -54,10 +61,12 @@ public class TypingPractice implements TimerThread.TimerCallback {
         totalCharsTyped = 0;
         correctCharsTyped = 0;
         errorCount = 0;
+        effectiveTimeSeconds = 0;
+        lastInputTime = 0;
         
         if (callback != null) {
             callback.onTextGenerated(originalText);
-            callback.onStatsUpdate(0, 1.0, 0);
+            callback.onStatsUpdate(0, 0, 1.0, 0);
         }
     }
 
@@ -73,13 +82,15 @@ public class TypingPractice implements TimerThread.TimerCallback {
         totalCharsTyped = 0;
         correctCharsTyped = 0;
         errorCount = 0;
+        effectiveTimeSeconds = 0;
+        lastInputTime = System.currentTimeMillis();
         
         timerThread = new TimerThread(practiceDuration, this);
         timerThread.start();
         
         if (callback != null) {
             callback.onPracticeStart();
-            callback.onStatsUpdate(0, 1.0, 0);
+            callback.onStatsUpdate(0, 0, 1.0, 0);
         }
     }
 
@@ -98,6 +109,7 @@ public class TypingPractice implements TimerThread.TimerCallback {
     public void resumePractice() {
         if (isStarted && isPaused && !isFinished) {
             isPaused = false;
+            lastInputTime = System.currentTimeMillis();
             if (timerThread != null) {
                 timerThread.resumeTimer();
             }
@@ -123,16 +135,19 @@ public class TypingPractice implements TimerThread.TimerCallback {
             elapsedSeconds = practiceDuration;
         }
         
-        int speed = calculateSpeed(elapsedSeconds);
+        int timeForCalculation = (effectiveTimeSeconds > 0) ? effectiveTimeSeconds : elapsedSeconds;
+        
+        int cpm = calculateCPM(timeForCalculation);
+        int wpm = calculateWPM(timeForCalculation);
         double accuracy = calculateAccuracy();
         
-        Score score = new Score(speed, accuracy, elapsedSeconds, difficulty.name(), textType.name());
+        Score score = new Score(cpm, wpm, accuracy, elapsedSeconds, difficulty.name(), textType.name());
         scoreManager.addScore(score);
         
-        int rank = scoreManager.getRank(score);
+        int rank = scoreManager.getRank(score, difficulty.name());
         
         if (callback != null) {
-            callback.onPracticeFinish(score, rank);
+            callback.onPracticeFinish(score, rank, wpm);
         }
     }
 
@@ -141,16 +156,42 @@ public class TypingPractice implements TimerThread.TimerCallback {
             return;
         }
         
-        if (!input.startsWith(userInput) && input.length() == userInput.length() + 1) {
-            char newChar = input.charAt(input.length() - 1);
-            char expectedChar = originalText.charAt(input.length() - 1);
-            
-            totalCharsTyped++;
-            
-            if (newChar == expectedChar) {
-                correctCharsTyped++;
-            } else {
-                errorCount++;
+        long currentTime = System.currentTimeMillis();
+        long timeSinceLastInput = currentTime - lastInputTime;
+        
+        if (timeSinceLastInput < PAUSE_THRESHOLD_MS && lastInputTime > 0) {
+            effectiveTimeSeconds += (int) (timeSinceLastInput / 1000.0);
+        }
+        lastInputTime = currentTime;
+        
+        int minLength = Math.min(input.length(), userInput.length());
+        int firstDiffIndex = -1;
+        
+        for (int i = 0; i < minLength; i++) {
+            if (input.charAt(i) != userInput.charAt(i)) {
+                firstDiffIndex = i;
+                break;
+            }
+        }
+        
+        if (firstDiffIndex == -1) {
+            firstDiffIndex = minLength;
+        }
+        
+        if (input.length() > userInput.length()) {
+            for (int i = userInput.length(); i < input.length(); i++) {
+                if (i < originalText.length()) {
+                    char typedChar = input.charAt(i);
+                    char expectedChar = originalText.charAt(i);
+                    
+                    totalCharsTyped++;
+                    
+                    if (typedChar == expectedChar) {
+                        correctCharsTyped++;
+                    } else {
+                        errorCount++;
+                    }
+                }
             }
         }
         
@@ -163,21 +204,32 @@ public class TypingPractice implements TimerThread.TimerCallback {
             elapsedSeconds = 1;
         }
         
-        int speed = calculateSpeed(elapsedSeconds);
+        int timeForCalculation = (effectiveTimeSeconds > 0) ? effectiveTimeSeconds : elapsedSeconds;
+        int cpm = calculateCPM(timeForCalculation);
+        int wpm = calculateWPM(timeForCalculation);
         double accuracy = calculateAccuracy();
         
         if (callback != null) {
             callback.onInputUpdate(errorPositions);
-            callback.onStatsUpdate(speed, accuracy, errorCount);
+            callback.onStatsUpdate(cpm, wpm, accuracy, errorCount);
         }
     }
 
-    private int calculateSpeed(int elapsedSeconds) {
-        if (elapsedSeconds <= 0) {
+    private int calculateCPM(int elapsedSeconds) {
+        if (elapsedSeconds <= 0 || correctCharsTyped <= 0) {
             return 0;
         }
         double minutes = elapsedSeconds / 60.0;
-        return (int) Math.round(totalCharsTyped / minutes);
+        return (int) Math.round(correctCharsTyped / minutes);
+    }
+
+    private int calculateWPM(int elapsedSeconds) {
+        if (elapsedSeconds <= 0 || correctCharsTyped <= 0) {
+            return 0;
+        }
+        double minutes = elapsedSeconds / 60.0;
+        double words = (double) correctCharsTyped / CHARS_PER_WORD;
+        return (int) Math.round(words / minutes);
     }
 
     private double calculateAccuracy() {
@@ -262,5 +314,9 @@ public class TypingPractice implements TimerThread.TimerCallback {
 
     public int getErrorCount() {
         return errorCount;
+    }
+
+    public int getEffectiveTimeSeconds() {
+        return effectiveTimeSeconds;
     }
 }
