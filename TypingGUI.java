@@ -295,26 +295,26 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
         textTypeCombo.addActionListener(e -> updateSettings());
         importTextButton.addActionListener(e -> importCustomText());
 
-        inputField.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyTyped(KeyEvent e) {
-                SwingUtilities.invokeLater(() -> practice.handleUserInput(inputField.getText()));
-            }
-        });
-
         inputField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            private void handleInputChange() {
+                String text = inputField.getText();
+                practice.handleUserInput(text);
+                updateTextDisplay();
+            }
+            
             @Override
             public void insertUpdate(javax.swing.event.DocumentEvent e) {
-                updateTextDisplay();
+                handleInputChange();
             }
 
             @Override
             public void removeUpdate(javax.swing.event.DocumentEvent e) {
-                updateTextDisplay();
+                handleInputChange();
             }
 
             @Override
             public void changedUpdate(javax.swing.event.DocumentEvent e) {
+                handleInputChange();
             }
         });
     }
