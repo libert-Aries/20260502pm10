@@ -9,12 +9,12 @@ import java.util.List;
 
 public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback {
     private TypingPractice practice;
-    private TimerThread timerThread;
 
     private JTextPane textPane;
     private JTextField inputField;
     private JLabel timerLabel;
     private JLabel speedLabel;
+    private JLabel wpmLabel;
     private JLabel accuracyLabel;
     private JLabel errorsLabel;
 
@@ -39,11 +39,10 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
     public TypingGUI() {
         practice = new TypingPractice();
         practice.setCallback(this);
-        timerThread = new TimerThread(60, null);
 
         setTitle("打字练习软件");
         setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        setSize(900, 700);
+        setSize(950, 750);
         setLocationRelativeTo(null);
         setResizable(true);
 
@@ -108,6 +107,10 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
 
         speedLabel = new JLabel("速度: 0 字/分");
         speedLabel.setFont(new Font("Arial", Font.BOLD, 16));
+
+        wpmLabel = new JLabel("WPM: 0");
+        wpmLabel.setFont(new Font("Arial", Font.BOLD, 16));
+        wpmLabel.setForeground(new Color(138, 43, 226));
 
         accuracyLabel = new JLabel("正确率: 100%");
         accuracyLabel.setFont(new Font("Arial", Font.BOLD, 16));
@@ -201,7 +204,7 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
         textPanel.add(inputPanel, BorderLayout.SOUTH);
         centerPanel.add(textPanel, BorderLayout.CENTER);
 
-        JPanel statsPanel = new JPanel(new GridLayout(1, 3, 20, 10));
+        JPanel statsPanel = new JPanel(new GridLayout(1, 4, 15, 10));
         statsPanel.setBorder(BorderFactory.createTitledBorder(
                 BorderFactory.createLineBorder(Color.LIGHT_GRAY),
                 "实时统计",
@@ -212,6 +215,10 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
         JPanel speedPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
         speedPanel.add(speedLabel);
         statsPanel.add(speedPanel);
+
+        JPanel wpmPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        wpmPanel.add(wpmLabel);
+        statsPanel.add(wpmPanel);
 
         JPanel accPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
         accPanel.add(accuracyLabel);
@@ -468,7 +475,7 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
     }
 
     @Override
-    public void onPracticeFinish(Score score, int rank) {
+    public void onPracticeFinish(Score score, int rank, int wpm) {
         startButton.setEnabled(true);
         pauseButton.setEnabled(false);
         pauseButton.setText("暂停");
@@ -481,50 +488,111 @@ public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback
 
         inputField.setEnabled(false);
 
-        showResultDialog(score, rank);
+        showResultDialog(score, rank, wpm);
     }
 
-    private void showResultDialog(Score score, int rank) {
+    private String mapDifficultyToEnglish(String chineseDifficulty) {
+        switch (chineseDifficulty) {
+            case "简单":
+                return "EASY";
+            case "中等":
+                return "MEDIUM";
+            case "困难":
+                return "HARD";
+            default:
+                return chineseDifficulty;
+        }
+    }
+
+    private String mapDifficultyToChinese(String englishDifficulty) {
+        if (englishDifficulty == null) return "未知";
+        switch (englishDifficulty.toUpperCase()) {
+            case "EASY":
+                return "简单";
+            case "MEDIUM":
+                return "中等";
+            case "HARD":
+                return "困难";
+            default:
+                return englishDifficulty;
+        }
+    }
+
+    private void showResultDialog(Score score, int rank, int wpm) {
         ScoreManager sm = practice.getScoreManager();
-        List<Score> topScores = sm.getTopScores(10);
+        String currentDifficulty = score.getDifficulty();
+        
+        List<Score> topAllScores = sm.getTopScores(10);
+        List<Score> topSameDifficultyScores = sm.getTopScoresByDifficulty(10, currentDifficulty);
+        
+        int totalAll = sm.getTotalSessions();
+        int totalSameDiff = sm.getTotalSessionsByDifficulty(currentDifficulty);
 
         StringBuilder message = new StringBuilder();
         message.append("===== 本次成绩 =====\n");
         message.append(String.format("速度: %d 字/分钟\n", score.getSpeed()));
+        message.append(String.format("WPM: %d (每分钟单词数, 约5字符=1词)\n", wpm));
         message.append(String.format("正确率: %.1f%%\n", score.getAccuracy() * 100));
         message.append(String.format("练习时长: %d 秒\n", score.getDuration()));
-        message.append(String.format("难度: %s\n", score.getDifficulty()));
-        message.append(String.format("历史排名: 第 %d 名\n\n", rank));
+        message.append(String.format("难度: %s\n", mapDifficultyToChinese(score.getDifficulty())));
+        message.append(String.format("同难度历史排名: 第 %d 名 (共 %d 条记录)\n", rank, totalSameDiff));
+        message.append(String.format("全局历史排名: 第 %d 名 (共 %d 条记录)\n\n", 
+                sm.getRank(score), totalAll));
 
-        message.append("===== 历史最佳TOP 10 =====\n");
-        for (int i = 0; i < topScores.size(); i++) {
-            Score s = topScores.get(i);
-            message.append(String.format("%d. 速度:%d字/分 正确率:%.1f%% 难度:%s\n",
-                    i + 1, s.getSpeed(), s.getAccuracy() * 100, s.getDifficulty()));
+        message.append("===== 同难度历史最佳 TOP 10 =====\n");
+        if (topSameDifficultyScores.isEmpty()) {
+            message.append("  (暂无同难度历史记录)\n");
+        } else {
+            for (int i = 0; i < topSameDifficultyScores.size(); i++) {
+                Score s = topSameDifficultyScores.get(i);
+                message.append(String.format("%d. 速度:%d字/分 (%d WPM) 正确率:%.1f%%\n",
+                        i + 1, s.getSpeed(), s.getWpm(), s.getAccuracy() * 100));
+            }
+        }
+
+        message.append("\n===== 全局历史最佳 TOP 10 (难度加权) =====\n");
+        if (topAllScores.isEmpty()) {
+            message.append("  (暂无历史记录)\n");
+        } else {
+            for (int i = 0; i < topAllScores.size(); i++) {
+                Score s = topAllScores.get(i);
+                double weighted = s.getWeightedSpeed();
+                message.append(String.format("%d. 速度:%d字/分 (%d WPM) 正确率:%.1f%% 难度:%s (加权:%.1f)\n",
+                        i + 1, s.getSpeed(), s.getWpm(), s.getAccuracy() * 100, 
+                        mapDifficultyToChinese(s.getDifficulty()), weighted));
+            }
         }
 
         message.append("\n===== 统计信息 =====\n");
-        message.append(String.format("总练习次数: %d 次\n", sm.getTotalSessions()));
-        message.append(String.format("平均速度: %.1f 字/分\n", sm.getAverageSpeed()));
-        message.append(String.format("平均正确率: %.1f%%\n", sm.getAverageAccuracy() * 100));
-        message.append(String.format("历史最佳速度: %d 字/分\n", sm.getBestSpeed()));
+        message.append(String.format("总练习次数: %d 次\n", totalAll));
+        message.append(String.format("全局平均速度: %.1f 字/分\n", sm.getAverageSpeed()));
+        message.append(String.format("全局平均正确率: %.1f%%\n", sm.getAverageAccuracy() * 100));
+        message.append(String.format("历史最佳速度: %d 字/分 (%d WPM)\n", sm.getBestSpeed(), sm.getBestWpm()));
         message.append(String.format("历史最佳正确率: %.1f%%\n", sm.getBestAccuracy() * 100));
+        
+        message.append("\n===== 难度说明 =====\n");
+        message.append(" - 简单模式: 基础单词库\n");
+        message.append(" - 中等模式: 混合单词库\n");
+        message.append(" - 困难模式: 专业词汇库\n");
+        message.append(" - 难度权重: 简单×0.8, 中等×1.0, 困难×1.3\n");
+        message.append(" - 全局排名使用加权速度，鼓励挑战更高难度！\n");
 
         JTextArea textArea = new JTextArea(message.toString());
-        textArea.setFont(new Font("Monospaced", Font.PLAIN, 14));
+        textArea.setFont(new Font("Monospaced", Font.PLAIN, 13));
         textArea.setEditable(false);
         textArea.setMargin(new Insets(10, 10, 10, 10));
 
         JScrollPane scrollPane = new JScrollPane(textArea);
-        scrollPane.setPreferredSize(new Dimension(500, 450));
+        scrollPane.setPreferredSize(new Dimension(620, 520));
 
         JOptionPane.showMessageDialog(this, scrollPane,
                 "练习结束 - 成绩报告", JOptionPane.INFORMATION_MESSAGE);
     }
 
     @Override
-    public void onStatsUpdate(int speed, double accuracy, int errors) {
+    public void onStatsUpdate(int speed, int wpm, double accuracy, int errors) {
         speedLabel.setText(String.format("速度: %d 字/分", speed));
+        wpmLabel.setText(String.format("WPM: %d", wpm));
         accuracyLabel.setText(String.format("正确率: %.1f%%", accuracy * 100));
         errorsLabel.setText(String.format("错误: %d", errors));
 

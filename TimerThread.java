@@ -1,9 +1,9 @@
 public class TimerThread extends Thread {
-    private int durationSeconds;
-    private int remainingSeconds;
-    private boolean running;
-    private boolean paused;
-    private TimerCallback callback;
+    private final int durationSeconds;
+    private volatile int remainingSeconds;
+    private volatile boolean running;
+    private volatile boolean paused;
+    private volatile TimerCallback callback;
 
     public interface TimerCallback {
         void onTick(int remainingSeconds);
@@ -16,17 +16,21 @@ public class TimerThread extends Thread {
         this.callback = callback;
         this.running = false;
         this.paused = false;
+        this.setName("TypingTimerThread");
     }
 
     @Override
     public void run() {
-        running = true;
+        synchronized (this) {
+            running = true;
+        }
         
-        while (running && remainingSeconds > 0) {
+        while (isRunning() && remainingSeconds > 0) {
             try {
-                if (!paused) {
-                    if (callback != null) {
-                        callback.onTick(remainingSeconds);
+                if (!isPaused()) {
+                    TimerCallback cb = this.callback;
+                    if (cb != null) {
+                        cb.onTick(remainingSeconds);
                     }
                     
                     Thread.sleep(1000);
@@ -36,43 +40,51 @@ public class TimerThread extends Thread {
                 }
             } catch (InterruptedException e) {
                 System.err.println("计时线程被中断: " + e.getMessage());
-                running = false;
+                synchronized (this) {
+                    running = false;
+                }
                 Thread.currentThread().interrupt();
+                return;
             }
         }
         
-        if (remainingSeconds <= 0 && callback != null) {
-            callback.onFinish();
+        if (remainingSeconds <= 0) {
+            TimerCallback cb = this.callback;
+            if (cb != null) {
+                cb.onFinish();
+            }
         }
         
-        running = false;
+        synchronized (this) {
+            running = false;
+        }
     }
 
-    public void pauseTimer() {
+    public synchronized void pauseTimer() {
         paused = true;
     }
 
-    public void resumeTimer() {
+    public synchronized void resumeTimer() {
         paused = false;
     }
 
-    public void stopTimer() {
+    public synchronized void stopTimer() {
         running = false;
         paused = false;
+        this.interrupt();
     }
 
-    public void resetTimer() {
+    public synchronized void resetTimer() {
         remainingSeconds = durationSeconds;
         running = false;
         paused = false;
     }
 
-    public void setDuration(int seconds) {
-        this.durationSeconds = seconds;
-        this.remainingSeconds = seconds;
+    public synchronized void setCallback(TimerCallback callback) {
+        this.callback = callback;
     }
 
-    public int getRemainingSeconds() {
+    public synchronized int getRemainingSeconds() {
         return remainingSeconds;
     }
 
@@ -80,11 +92,11 @@ public class TimerThread extends Thread {
         return durationSeconds;
     }
 
-    public boolean isRunning() {
+    public synchronized boolean isRunning() {
         return running;
     }
 
-    public boolean isPaused() {
+    public synchronized boolean isPaused() {
         return paused;
     }
 
