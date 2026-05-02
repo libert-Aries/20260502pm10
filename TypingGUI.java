@@ -1,0 +1,543 @@
+import javax.swing.*;
+import javax.swing.border.EmptyBorder;
+import javax.swing.border.TitledBorder;
+import javax.swing.text.*;
+import java.awt.*;
+import java.awt.event.*;
+import java.io.File;
+import java.util.List;
+
+public class TypingGUI extends JFrame implements TypingPractice.PracticeCallback {
+    private TypingPractice practice;
+    private TimerThread timerThread;
+
+    private JTextPane textPane;
+    private JTextField inputField;
+    private JLabel timerLabel;
+    private JLabel speedLabel;
+    private JLabel accuracyLabel;
+    private JLabel errorsLabel;
+
+    private JButton startButton;
+    private JButton pauseButton;
+    private JButton stopButton;
+    private JButton newTextButton;
+
+    private JComboBox<String> difficultyCombo;
+    private JComboBox<String> durationCombo;
+    private JComboBox<String> textTypeCombo;
+    private JButton importTextButton;
+
+    private Style defaultStyle;
+    private Style correctStyle;
+    private Style errorStyle;
+    private Style pendingStyle;
+
+    private String currentText;
+    private List<Integer> currentErrors;
+
+    public TypingGUI() {
+        practice = new TypingPractice();
+        practice.setCallback(this);
+        timerThread = new TimerThread(60, null);
+
+        setTitle("打字练习软件");
+        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setSize(900, 700);
+        setLocationRelativeTo(null);
+        setResizable(true);
+
+        initStyles();
+        initComponents();
+        initLayout();
+        initListeners();
+
+        practice.generateNewText();
+    }
+
+    private void initStyles() {
+        StyleContext sc = new StyleContext();
+        defaultStyle = sc.addStyle("default", null);
+        StyleConstants.setFontFamily(defaultStyle, "Monospaced");
+        StyleConstants.setFontSize(defaultStyle, 18);
+        StyleConstants.setForeground(defaultStyle, Color.GRAY);
+
+        correctStyle = sc.addStyle("correct", null);
+        StyleConstants.setFontFamily(correctStyle, "Monospaced");
+        StyleConstants.setFontSize(correctStyle, 18);
+        StyleConstants.setForeground(correctStyle, new Color(0, 150, 0));
+        StyleConstants.setBackground(correctStyle, new Color(230, 255, 230));
+
+        errorStyle = sc.addStyle("error", null);
+        StyleConstants.setFontFamily(errorStyle, "Monospaced");
+        StyleConstants.setFontSize(errorStyle, 18);
+        StyleConstants.setForeground(errorStyle, Color.WHITE);
+        StyleConstants.setBackground(errorStyle, new Color(220, 50, 50));
+
+        pendingStyle = sc.addStyle("pending", null);
+        StyleConstants.setFontFamily(pendingStyle, "Monospaced");
+        StyleConstants.setFontSize(pendingStyle, 18);
+        StyleConstants.setForeground(pendingStyle, Color.BLACK);
+        StyleConstants.setBackground(pendingStyle, new Color(255, 255, 200));
+    }
+
+    private void initComponents() {
+        textPane = new JTextPane();
+        textPane.setEditable(false);
+        textPane.setFont(new Font("Monospaced", Font.PLAIN, 18));
+        textPane.setMargin(new Insets(10, 10, 10, 10));
+        textPane.setFocusable(false);
+
+        JScrollPane scrollPane = new JScrollPane(textPane);
+        scrollPane.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_ALWAYS);
+        scrollPane.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createLineBorder(Color.GRAY),
+                "练习文本",
+                TitledBorder.LEFT,
+                TitledBorder.TOP
+        ));
+
+        inputField = new JTextField();
+        inputField.setFont(new Font("Monospaced", Font.PLAIN, 18));
+        inputField.setEnabled(false);
+        inputField.setToolTipText("在此输入文本");
+
+        timerLabel = new JLabel("时间: 01:00", JLabel.CENTER);
+        timerLabel.setFont(new Font("Arial", Font.BOLD, 24));
+        timerLabel.setForeground(new Color(70, 130, 180));
+
+        speedLabel = new JLabel("速度: 0 字/分");
+        speedLabel.setFont(new Font("Arial", Font.BOLD, 16));
+
+        accuracyLabel = new JLabel("正确率: 100%");
+        accuracyLabel.setFont(new Font("Arial", Font.BOLD, 16));
+
+        errorsLabel = new JLabel("错误: 0");
+        errorsLabel.setFont(new Font("Arial", Font.BOLD, 16));
+
+        startButton = new JButton("开始练习");
+        startButton.setFont(new Font("Arial", Font.BOLD, 14));
+        startButton.setBackground(new Color(50, 205, 50));
+        startButton.setForeground(Color.WHITE);
+
+        pauseButton = new JButton("暂停");
+        pauseButton.setFont(new Font("Arial", Font.BOLD, 14));
+        pauseButton.setEnabled(false);
+
+        stopButton = new JButton("停止");
+        stopButton.setFont(new Font("Arial", Font.BOLD, 14));
+        stopButton.setEnabled(false);
+
+        newTextButton = new JButton("换一段文本");
+        newTextButton.setFont(new Font("Arial", Font.BOLD, 14));
+
+        String[] difficulties = {"简单", "中等", "困难"};
+        difficultyCombo = new JComboBox<>(difficulties);
+        difficultyCombo.setFont(new Font("Arial", Font.PLAIN, 14));
+
+        String[] durations = {"30秒", "1分钟", "3分钟", "5分钟", "10分钟"};
+        durationCombo = new JComboBox<>(durations);
+        durationCombo.setFont(new Font("Arial", Font.PLAIN, 14));
+        durationCombo.setSelectedIndex(1);
+
+        String[] textTypes = {"单词", "句子", "代码", "数字符号", "自定义文本"};
+        textTypeCombo = new JComboBox<>(textTypes);
+        textTypeCombo.setFont(new Font("Arial", Font.PLAIN, 14));
+
+        importTextButton = new JButton("导入自定义文本");
+        importTextButton.setFont(new Font("Arial", Font.PLAIN, 12));
+    }
+
+    private void initLayout() {
+        JPanel mainPanel = new JPanel(new BorderLayout(10, 10));
+        mainPanel.setBorder(new EmptyBorder(15, 15, 15, 15));
+
+        JPanel topPanel = new JPanel(new BorderLayout(10, 10));
+
+        JPanel settingsPanel = new JPanel(new GridLayout(1, 4, 10, 10));
+        settingsPanel.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createLineBorder(Color.LIGHT_GRAY),
+                "设置",
+                TitledBorder.LEFT,
+                TitledBorder.TOP
+        ));
+
+        JPanel diffPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        diffPanel.add(new JLabel("难度:"));
+        diffPanel.add(difficultyCombo);
+        settingsPanel.add(diffPanel);
+
+        JPanel durationPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        durationPanel.add(new JLabel("时长:"));
+        durationPanel.add(durationCombo);
+        settingsPanel.add(durationPanel);
+
+        JPanel typePanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        typePanel.add(new JLabel("文本类型:"));
+        typePanel.add(textTypeCombo);
+        settingsPanel.add(typePanel);
+
+        JPanel importPanel = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        importPanel.add(importTextButton);
+        settingsPanel.add(importPanel);
+
+        topPanel.add(settingsPanel, BorderLayout.NORTH);
+        topPanel.add(timerLabel, BorderLayout.CENTER);
+
+        JPanel centerPanel = new JPanel(new BorderLayout(10, 10));
+
+        JPanel textPanel = new JPanel(new BorderLayout(5, 5));
+        textPanel.add(new JScrollPane(textPane), BorderLayout.CENTER);
+
+        JPanel inputPanel = new JPanel(new BorderLayout(5, 5));
+        inputPanel.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createLineBorder(Color.GRAY),
+                "输入区域",
+                TitledBorder.LEFT,
+                TitledBorder.TOP
+        ));
+        inputPanel.add(inputField, BorderLayout.CENTER);
+
+        textPanel.add(inputPanel, BorderLayout.SOUTH);
+        centerPanel.add(textPanel, BorderLayout.CENTER);
+
+        JPanel statsPanel = new JPanel(new GridLayout(1, 3, 20, 10));
+        statsPanel.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createLineBorder(Color.LIGHT_GRAY),
+                "实时统计",
+                TitledBorder.LEFT,
+                TitledBorder.TOP
+        ));
+
+        JPanel speedPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        speedPanel.add(speedLabel);
+        statsPanel.add(speedPanel);
+
+        JPanel accPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        accPanel.add(accuracyLabel);
+        statsPanel.add(accPanel);
+
+        JPanel errPanel = new JPanel(new FlowLayout(FlowLayout.CENTER));
+        errPanel.add(errorsLabel);
+        statsPanel.add(errPanel);
+
+        centerPanel.add(statsPanel, BorderLayout.SOUTH);
+
+        JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 15, 10));
+        bottomPanel.setBorder(BorderFactory.createTitledBorder(
+                BorderFactory.createLineBorder(Color.LIGHT_GRAY),
+                "控制",
+                TitledBorder.LEFT,
+                TitledBorder.TOP
+        ));
+
+        bottomPanel.add(startButton);
+        bottomPanel.add(pauseButton);
+        bottomPanel.add(stopButton);
+        bottomPanel.add(newTextButton);
+
+        mainPanel.add(topPanel, BorderLayout.NORTH);
+        mainPanel.add(centerPanel, BorderLayout.CENTER);
+        mainPanel.add(bottomPanel, BorderLayout.SOUTH);
+
+        add(mainPanel);
+    }
+
+    private void initListeners() {
+        startButton.addActionListener(e -> startPractice());
+        pauseButton.addActionListener(e -> togglePause());
+        stopButton.addActionListener(e -> stopPractice());
+        newTextButton.addActionListener(e -> generateNewText());
+
+        difficultyCombo.addActionListener(e -> updateSettings());
+        durationCombo.addActionListener(e -> updateSettings());
+        textTypeCombo.addActionListener(e -> updateSettings());
+        importTextButton.addActionListener(e -> importCustomText());
+
+        inputField.addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyTyped(KeyEvent e) {
+                SwingUtilities.invokeLater(() -> practice.handleUserInput(inputField.getText()));
+            }
+        });
+
+        inputField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override
+            public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                updateTextDisplay();
+            }
+
+            @Override
+            public void removeUpdate(javax.swing.event.DocumentEvent e) {
+                updateTextDisplay();
+            }
+
+            @Override
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {
+            }
+        });
+    }
+
+    private void startPractice() {
+        updateSettings();
+        practice.startPractice();
+    }
+
+    private void togglePause() {
+        if (practice.isPaused()) {
+            practice.resumePractice();
+        } else {
+            practice.pausePractice();
+        }
+    }
+
+    private void stopPractice() {
+        practice.stopPractice();
+    }
+
+    private void generateNewText() {
+        updateSettings();
+        practice.generateNewText();
+    }
+
+    private void updateSettings() {
+        String diffStr = (String) difficultyCombo.getSelectedItem();
+        switch (diffStr) {
+            case "简单":
+                practice.setDifficulty(TextUtil.Difficulty.EASY);
+                break;
+            case "中等":
+                practice.setDifficulty(TextUtil.Difficulty.MEDIUM);
+                break;
+            case "困难":
+                practice.setDifficulty(TextUtil.Difficulty.HARD);
+                break;
+        }
+
+        String durationStr = (String) durationCombo.getSelectedItem();
+        switch (durationStr) {
+            case "30秒":
+                practice.setPracticeDuration(30);
+                break;
+            case "1分钟":
+                practice.setPracticeDuration(60);
+                break;
+            case "3分钟":
+                practice.setPracticeDuration(180);
+                break;
+            case "5分钟":
+                practice.setPracticeDuration(300);
+                break;
+            case "10分钟":
+                practice.setPracticeDuration(600);
+                break;
+        }
+
+        String typeStr = (String) textTypeCombo.getSelectedItem();
+        switch (typeStr) {
+            case "单词":
+                practice.setTextType(TextUtil.TextType.WORDS);
+                break;
+            case "句子":
+                practice.setTextType(TextUtil.TextType.SENTENCES);
+                break;
+            case "代码":
+                practice.setTextType(TextUtil.TextType.CODE);
+                break;
+            case "数字符号":
+                practice.setTextType(TextUtil.TextType.NUMBERS);
+                break;
+            case "自定义文本":
+                practice.setTextType(TextUtil.TextType.CUSTOM);
+                break;
+        }
+    }
+
+    private void importCustomText() {
+        JFileChooser fileChooser = new JFileChooser();
+        fileChooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(
+                "文本文件 (*.txt)", "txt"));
+
+        int result = fileChooser.showOpenDialog(this);
+        if (result == JFileChooser.APPROVE_OPTION) {
+            File selectedFile = fileChooser.getSelectedFile();
+            boolean success = practice.getTextUtil().loadCustomTextFromFile(selectedFile);
+            if (success) {
+                textTypeCombo.setSelectedItem("自定义文本");
+                practice.setTextType(TextUtil.TextType.CUSTOM);
+                practice.generateNewText();
+                JOptionPane.showMessageDialog(this, "文本导入成功!", "成功",
+                        JOptionPane.INFORMATION_MESSAGE);
+            } else {
+                JOptionPane.showMessageDialog(this, "文本导入失败!", "错误",
+                        JOptionPane.ERROR_MESSAGE);
+            }
+        }
+    }
+
+    private void updateTextDisplay() {
+        if (currentText == null) return;
+
+        String input = inputField.getText();
+        StyledDocument doc = textPane.getStyledDocument();
+
+        try {
+            doc.remove(0, doc.getLength());
+
+            for (int i = 0; i < currentText.length(); i++) {
+                char c = currentText.charAt(i);
+                Style style;
+
+                if (i < input.length()) {
+                    if (currentErrors != null && currentErrors.contains(i)) {
+                        style = errorStyle;
+                    } else {
+                        style = correctStyle;
+                    }
+                } else if (i == input.length()) {
+                    style = pendingStyle;
+                } else {
+                    style = defaultStyle;
+                }
+
+                doc.insertString(doc.getLength(), String.valueOf(c), style);
+            }
+        } catch (BadLocationException e) {
+            e.printStackTrace();
+        }
+    }
+
+    @Override
+    public void onTextGenerated(String text) {
+        currentText = text;
+        currentErrors = null;
+        inputField.setText("");
+        updateTextDisplay();
+    }
+
+    @Override
+    public void onInputUpdate(List<Integer> errorPositions) {
+        currentErrors = errorPositions;
+        updateTextDisplay();
+    }
+
+    @Override
+    public void onTimerUpdate(int remainingSeconds) {
+        int minutes = remainingSeconds / 60;
+        int seconds = remainingSeconds % 60;
+        String timeStr = String.format("时间: %02d:%02d", minutes, seconds);
+        timerLabel.setText(timeStr);
+
+        if (remainingSeconds <= 10) {
+            timerLabel.setForeground(Color.RED);
+        } else {
+            timerLabel.setForeground(new Color(70, 130, 180));
+        }
+    }
+
+    @Override
+    public void onPracticeStart() {
+        startButton.setEnabled(false);
+        pauseButton.setEnabled(true);
+        pauseButton.setText("暂停");
+        stopButton.setEnabled(true);
+        newTextButton.setEnabled(false);
+        difficultyCombo.setEnabled(false);
+        durationCombo.setEnabled(false);
+        textTypeCombo.setEnabled(false);
+        importTextButton.setEnabled(false);
+
+        inputField.setEnabled(true);
+        inputField.setText("");
+        inputField.requestFocusInWindow();
+
+        timerLabel.setForeground(new Color(70, 130, 180));
+    }
+
+    @Override
+    public void onPracticePause() {
+        pauseButton.setText("继续");
+        inputField.setEnabled(false);
+    }
+
+    @Override
+    public void onPracticeResume() {
+        pauseButton.setText("暂停");
+        inputField.setEnabled(true);
+        inputField.requestFocusInWindow();
+    }
+
+    @Override
+    public void onPracticeFinish(Score score, int rank) {
+        startButton.setEnabled(true);
+        pauseButton.setEnabled(false);
+        pauseButton.setText("暂停");
+        stopButton.setEnabled(false);
+        newTextButton.setEnabled(true);
+        difficultyCombo.setEnabled(true);
+        durationCombo.setEnabled(true);
+        textTypeCombo.setEnabled(true);
+        importTextButton.setEnabled(true);
+
+        inputField.setEnabled(false);
+
+        showResultDialog(score, rank);
+    }
+
+    private void showResultDialog(Score score, int rank) {
+        ScoreManager sm = practice.getScoreManager();
+        List<Score> topScores = sm.getTopScores(10);
+
+        StringBuilder message = new StringBuilder();
+        message.append("===== 本次成绩 =====\n");
+        message.append(String.format("速度: %d 字/分钟\n", score.getSpeed()));
+        message.append(String.format("正确率: %.1f%%\n", score.getAccuracy() * 100));
+        message.append(String.format("练习时长: %d 秒\n", score.getDuration()));
+        message.append(String.format("难度: %s\n", score.getDifficulty()));
+        message.append(String.format("历史排名: 第 %d 名\n\n", rank));
+
+        message.append("===== 历史最佳TOP 10 =====\n");
+        for (int i = 0; i < topScores.size(); i++) {
+            Score s = topScores.get(i);
+            message.append(String.format("%d. 速度:%d字/分 正确率:%.1f%% 难度:%s\n",
+                    i + 1, s.getSpeed(), s.getAccuracy() * 100, s.getDifficulty()));
+        }
+
+        message.append("\n===== 统计信息 =====\n");
+        message.append(String.format("总练习次数: %d 次\n", sm.getTotalSessions()));
+        message.append(String.format("平均速度: %.1f 字/分\n", sm.getAverageSpeed()));
+        message.append(String.format("平均正确率: %.1f%%\n", sm.getAverageAccuracy() * 100));
+        message.append(String.format("历史最佳速度: %d 字/分\n", sm.getBestSpeed()));
+        message.append(String.format("历史最佳正确率: %.1f%%\n", sm.getBestAccuracy() * 100));
+
+        JTextArea textArea = new JTextArea(message.toString());
+        textArea.setFont(new Font("Monospaced", Font.PLAIN, 14));
+        textArea.setEditable(false);
+        textArea.setMargin(new Insets(10, 10, 10, 10));
+
+        JScrollPane scrollPane = new JScrollPane(textArea);
+        scrollPane.setPreferredSize(new Dimension(500, 450));
+
+        JOptionPane.showMessageDialog(this, scrollPane,
+                "练习结束 - 成绩报告", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    @Override
+    public void onStatsUpdate(int speed, double accuracy, int errors) {
+        speedLabel.setText(String.format("速度: %d 字/分", speed));
+        accuracyLabel.setText(String.format("正确率: %.1f%%", accuracy * 100));
+        errorsLabel.setText(String.format("错误: %d", errors));
+
+        if (accuracy < 0.8) {
+            accuracyLabel.setForeground(Color.RED);
+        } else if (accuracy < 0.95) {
+            accuracyLabel.setForeground(new Color(255, 140, 0));
+        } else {
+            accuracyLabel.setForeground(new Color(0, 150, 0));
+        }
+    }
+
+    public void showGUI() {
+        setVisible(true);
+    }
+}
